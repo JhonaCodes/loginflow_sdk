@@ -11,7 +11,7 @@ use crate::error::{LoginFlowError, LoginFlowResult};
 use crate::http::read_capped;
 
 /// Maximum size of a discovery document response body.
-const DISCOVERY_BODY_LIMIT: usize = 32 * 1024;
+pub(crate) const DISCOVERY_BODY_LIMIT: usize = 32 * 1024;
 
 /// The fields of the discovery document this SDK actually resolves endpoints from. Unknown
 /// fields (vendor extensions, future additions) are ignored rather than rejected.

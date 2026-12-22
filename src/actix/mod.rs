@@ -73,6 +73,7 @@ mod authorized;
 mod extractor;
 mod gate;
 mod router;
+mod sign_in_gateway;
 
 pub use crate::authorization::header::{AuthScheme, AuthorizationHeader};
 pub use authorized::{AccessDenied, Authorized, Caller, MachineAuthorized, SignedIn};

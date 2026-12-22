@@ -62,6 +62,13 @@ and `KeyRoleNotGrantable` (`403 key_role_not_grantable`); every other failure is
 `FoundingError::LoginFlow(LoginFlowError)` with the server's `code` (`actor_token_required`,
 `invalid_actor_token`, `permission_denied`, `member_not_found`, a `422`, ...).
 
+## `SignInGateway`
+Only its construction returns an error: `LoginFlowError::Config`, when the API's audience is not a
+public `https` address without a path, when LoginFlow's address is not `https`, or when both are
+the same. `forward` and `discovery` always return a `GatewayReply` to answer the app: LoginFlow's,
+or the gateway's own (`404`, `413`, `400`, `502`, `504`), whose reason is only logged. See
+[15-sign-in-gateway.md](15-sign-in-gateway.md#what-the-app-receives).
+
 ## Retry
 `is_retryable()` is `true` for `Network`, `Timeout`, `RateLimit`, `ServiceUnavailable`,
 `ServerError` and `Jwks`. On a `RateLimit`, wait `retry_after_secs` when it is set. The

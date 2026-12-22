@@ -22,6 +22,7 @@ macro_rules! debug_redacted {
         }
     };
 }
+pub(crate) use debug_redacted;
 
 mod access_code;
 mod account_recovery;

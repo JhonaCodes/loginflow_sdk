@@ -10,8 +10,9 @@ company, DPoP, permissions), machine access (another system calling this API, or
 calling another one, with a short-lived LoginFlow token), a `client_credentials` client, RFC 7662
 introspection,
 machine-to-machine user management, access codes for subjects that live in your own database,
-and a few account calls made with a person's own token (TOTP enrollment, password change,
-userinfo). Upgrading from an earlier release? Read [CHANGELOG.md](CHANGELOG.md) first.
+a few account calls made with a person's own token (TOTP enrollment, password change,
+userinfo), and a gateway to receive the sign-in of the product's apps at the product's own
+address ([§6e](#6e-sign-in-gateway)). Upgrading from an earlier release? Read [CHANGELOG.md](CHANGELOG.md) first.
 
 **New to it? Follow [TUTORIAL.md](TUTORIAL.md)**: the step-by-step integration of a Rust backend,
 on RutaFácil's `apps/server`. This README is the reference.
@@ -23,16 +24,16 @@ its `PermissionRouter`, and its ownership checks (filtering by the token's organ
 
 ```toml
 [dependencies]
-loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.24.0" }
+loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.29.0" }
 
 [dev-dependencies]
-loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.24.0", features = ["testing"] }
+loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.29.0", features = ["testing"] }
 ```
 
 ### Feature flags
 
-- `actix` (default): `PermissionRouter`, its gate and the `Authorized`, `MachineAuthorized`,
-  `Caller` and `SignedIn` extractors.
+- `actix` (default): `PermissionRouter` (with `sign_in_gateway`), its gate and the `Authorized`,
+  `MachineAuthorized`, `Caller` and `SignedIn` extractors.
 - `testing`: helpers for a product's own tests (`assert_router_covers_manifest`,
   `assert_no_unrouted_registrations`, `signed_test_token`, `FakeVerifier`). Dev-dependencies only.
 
@@ -635,6 +636,35 @@ so `MachineTokens` never asks for a DPoP-bound token (LoginFlow recommends one; 
 needs it sends its own proof). The secret lives in a `ClientSecret` (wiped from memory on drop,
 `Debug` prints `[redacted]`); neither the secret nor a token is logged.
 
+## 6e. Sign-in gateway
+
+By default a product's apps sign in against LoginFlow's address. With `SignInGateway` they do it
+at the product's own (`https://api.your-product.example/oauth2/...`) and the product's API
+forwards each request to LoginFlow. Requires LoginFlow 0.29.
+
+```rust,ignore
+use loginflow_sdk::{LoginFlowConfig, SignInGateway};
+
+// The API's audience (LOGINFLOW_API) must be its public address, and the machine key must hold
+// `loginflow.signInGateway.forward`.
+let gateway = SignInGateway::new(LoginFlowConfig::from_env()?, client_id, client_secret)?;
+
+let router = PermissionRouter::new(Arc::new(manifest))
+    // Fn(&HttpRequest) -> Option<IpAddr>: the address your trusted edge vouched for.
+    .sign_in_gateway(gateway, client_ip)
+    .build()?;
+```
+
+- It forwards a closed table of routes (`GatewayRoute::all()`), never `client_credentials`,
+  `introspect` or the browser pages.
+- The person's address is yours to supply. Without it nothing is forwarded.
+- LoginFlow's answer reaches the app untouched, except its refusals of the gateway itself, which
+  become a generic `502`.
+- The apps need to read the discovery document from the product's address.
+
+Read [docs/15-sign-in-gateway.md](docs/15-sign-in-gateway.md) before using it: the client's
+address, CORS, access logs and deployment order are the product's responsibility.
+
 ## 7. Features
 
 - **Permissions:** `PermissionManifest`, `CatalogClient` (`sync`, `get`; scope `loginflow.catalog.read loginflow.catalog.write`), `OrganizationsClient` (`ensure`, `get`, `find_by_external_id`, `list`, `root`, `delete`; scope `loginflow.organizations.read loginflow.organizations.write`), `MembersClient` (`grantable_roles`, `grant`, `revoke`, `list`; scope `loginflow.assignments.read loginflow.assignments.write`), `FoundingClient` (`found`; scope `loginflow.organizations.write loginflow.assignments.write`)
@@ -642,6 +672,7 @@ needs it sends its own proof). The secret lives in a `ClientSecret` (wiped from 
 - **Userinfo:** `userinfo` — the one sanctioned way to resolve an email live
 - **Back-channel logout:** `verify_logout_token` (OIDC Back-Channel Logout 1.0 §2.6)
 - **Machine access:** `PermissionRouter::machine` / `person_or_machine`, `MachineAuthorized`, `Caller`, `AccessClaims::is_machine` (receiving API); `MachineTokens` + `ClientSecret` (calling API)
+- **Sign-in gateway:** `SignInGateway` (`forward`, `discovery`; scope `loginflow.signInGateway.forward`), `GatewayRoute`, `PermissionRouter::sign_in_gateway` (feature `actix`)
 - **`client_credentials` / introspection:** `ClientCredentialsClient` (plus `invalidate`, `with_resource`), `IntrospectionClient` (plus `introspect_cached`, a ≤30 s cache for sensitive operations)
 - **Machine-to-machine user management:** `ServiceUsersClient` (`create` with an optional invitation, `list`, `get`, `set_active`, `delete`; scope `loginflow.users.read loginflow.users.write`)
 - **Access codes:** `AccessCodesClient` (`issue`, `list`, `revoke`, `revoke_subject_sessions`; scope `loginflow.accessCodes.issue loginflow.accessCodes.read loginflow.accessCodes.revoke`), and `AccessClaims::access_subject` on the subject's tokens
@@ -652,7 +683,8 @@ needs it sends its own proof). The secret lives in a `ClientSecret` (wiped from 
   not)
 
 Password login, registration, OTP login, TOTP login, OAuth login, password reset and email
-verification are not part of this SDK: they go through the OIDC challenge / hosted login.
+verification are not part of this SDK: they go through the OIDC challenge / hosted login. The
+sign-in gateway forwards the challenge of the apps, it does not implement it.
 
 ## 8. Server contract
 
@@ -705,6 +737,8 @@ The `/oauth2/token`, `/oauth2/introspect` and `/.well-known/*` endpoints sit out
 | `AccessCodesClient::issue` / `list` | `POST` / `GET /v1/service/access-codes[?external_subject=]` |
 | `AccessCodesClient::revoke` | `DELETE /v1/service/access-codes/{id}` |
 | `AccessCodesClient::revoke_subject_sessions` | `POST /v1/service/access-subjects/revoke` |
+| `SignInGateway::forward` | the routes of `GatewayRoute::all()` under `/oauth2/` |
+| `SignInGateway::discovery` | `GET /.well-known/openid-configuration` |
 | `verify_logout_token` / `TokenVerifier` / `AccessClaims::require_recent_auth` | local verification (no HTTP call, except overage introspection) |
 
 ## 10. Error handling
@@ -727,9 +761,10 @@ match client.change_password(&access_token, req).await {
 ## 11. Reference
 
 - [TUTORIAL.md](TUTORIAL.md)
-- [CHANGELOG.md](CHANGELOG.md): migration guides, including 0.13.x to 0.14.0 (error codes), 0.14.x to 0.15.0 (`actor_token`), 0.15.x to 0.21.0 (machine access) and 0.23.x to 0.24.0 (signed-in routes, founding)
+- [CHANGELOG.md](CHANGELOG.md): migration guides, including 0.13.x to 0.14.0 (error codes), 0.14.x to 0.15.0 (`actor_token`), 0.15.x to 0.21.0 (machine access), 0.23.x to 0.24.0 (signed-in routes, founding) and 0.24.x to 0.29.0 (sign-in gateway)
 - `docs/01-configuration.md`, `docs/06-totp-2fa.md`, `docs/10-jwt-local-verification.md`,
-  `docs/11-actix-integration.md`, `docs/13-error-handling.md`, `docs/14-sdk-api-traceability.md`
+  `docs/11-actix-integration.md`, `docs/13-error-handling.md`, `docs/14-sdk-api-traceability.md`,
+  `docs/15-sign-in-gateway.md`
   (the numbering has gaps on purpose: the login-REST docs — password, OTP, OAuth, password
   reset, email verification, refresh/logout, multi-tenant — and the user-account/profile
   administration doc were deleted with the methods they documented)
@@ -737,8 +772,8 @@ match client.change_password(&access_token, req).await {
 ## 12. Versioning
 
 Every minor version (`0.x`) is its own line — there is no `1.0.0`. From 0.21 the SDK shares
-`major.minor` with the LoginFlow API it is built against (API 0.24.x ↔ SDK 0.24.x). A breaking
+`major.minor` with the LoginFlow API it is built against (API 0.29.x ↔ SDK 0.29.x). A breaking
 change to the public surface (removing or renaming a method, changing a type or a claim's
 meaning, tightening a check that used to pass) only ships in a new minor, with a **Breaking**
-section and a migration note in [CHANGELOG.md](CHANGELOG.md). A patch (`0.24.1`, ...) carries
+section and a migration note in [CHANGELOG.md](CHANGELOG.md). A patch (`0.29.1`, ...) carries
 fixes and additions that break nothing.
