@@ -21,6 +21,8 @@
 //!   only on routes declared with [`actix::PermissionRouter::machine`] (or `person_or_machine`)
 //!   and read through [`actix::MachineAuthorized`] / [`actix::Caller`]; this API calls another
 //!   one with [`MachineTokens`] (`client_credentials` + `resource`, cached, single-flight).
+//! - **Sign-in gateway**: the product's apps sign in at this API's address and [`SignInGateway`]
+//!   forwards each request to LoginFlow (`PermissionRouter::sign_in_gateway` with `actix`).
 //! - **Provision through its machine key** (`client_credentials`, the `/v1/service/*` door):
 //!   [`OrganizationsClient`], [`MembersClient`], [`ServiceUsersClient`], [`AccessCodesClient`],
 //!   and [`FoundingClient`] (a signed-in person founds an organization and becomes its founder).
@@ -123,6 +125,7 @@ mod oauth2;
 mod organizations;
 mod service_door;
 mod service_users;
+mod sign_in_gateway;
 
 // Actix integration (feature-gated)
 #[cfg(feature = "actix")]
@@ -156,6 +159,10 @@ pub use oauth2::{
 };
 pub use organizations::OrganizationsClient;
 pub use service_users::ServiceUsersClient;
+pub use sign_in_gateway::{
+    DEFAULT_GATEWAY_DEADLINE, DEFAULT_GATEWAY_RESPONSE_LIMIT, GATEWAY_DISCOVERY_PATH,
+    GATEWAY_REQUEST_BODY_LIMIT, GatewayReply, GatewayRequest, GatewayRoute, SignInGateway,
+};
 
 // Re-export commonly used models
 pub use models::{
@@ -224,6 +231,7 @@ pub use models::{
     ResponseMeta,
     RevokeAccessSubjectRequest,
     RevokedSessions,
+    SIGN_IN_GATEWAY_FORWARD_SCOPE,
     ServiceUser,
     ServiceUserDeleted,
     SetServiceUserActiveRequest,

@@ -1,6 +1,6 @@
 # Integrate a Rust backend with LoginFlow
 
-A step-by-step guide for a product's API (Actix-web) on `loginflow_sdk` 0.21. The worked example
+A step-by-step guide for a product's API (Actix-web) on `loginflow_sdk` 0.29. The worked example
 is RutaFácil's backend, `apps/server` in the RutaFácil repository: every step names the file
 where it lives there.
 
@@ -37,6 +37,7 @@ Done once per environment by the application's owner:
    | `FoundingClient` (0.24+, self-service founding) | `loginflow.organizations.write`, `loginflow.assignments.write` |
    | `ServiceUsersClient` | `loginflow.users.read`, `loginflow.users.write` |
    | `AccessCodesClient` | `loginflow.accessCodes.issue`, `loginflow.accessCodes.read`, `loginflow.accessCodes.revoke` |
+   | `SignInGateway` (0.29+, the apps sign in at the API's address) | `loginflow.signInGateway.forward`, preferably on a key of its own |
    | `TokenVerifier` (overage introspection) | none: introspection only needs the key to be the API's key |
 
 4. **Grantable roles.** The roles the key may grant with `MembersClient` — its ceiling
@@ -56,12 +57,12 @@ prefix; after it, the owner builds the roles out of those permissions in the pan
 
 ```toml
 [dependencies]
-loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.21.0" }
+loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.29.0" }
 # The HTTP client IntrospectionClient takes (the SDK's own version).
 reqwest = "0.13.2"
 
 [dev-dependencies]
-loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.21.0", features = ["testing"] }
+loginflow_sdk = { git = "https://github.com/LoginFlow/loginflow_sdk", tag = "v0.29.0", features = ["testing"] }
 ```
 
 The default feature `actix` brings the router, the gate and `Authorized`. `testing` is for
@@ -491,6 +492,11 @@ maps opaque test tokens to identities): the gate takes any `Arc<dyn AccessVerifi
 - More than one instance: a shared `JtiReplayCache`.
 - The access token lives 10 minutes and is verified locally: a revocation reaches the API when
   the token expires. For a sensitive operation, also ask `IntrospectionClient::introspect_cached`.
+
+## Sign-in at your own address
+
+The apps call LoginFlow directly to sign in. To receive those requests at this API's address and
+forward them, see [docs/15-sign-in-gateway.md](docs/15-sign-in-gateway.md).
 
 ## Other calls
 

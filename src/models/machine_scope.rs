@@ -41,3 +41,7 @@ pub const ASSIGNMENTS_READ_SCOPE: &str = "loginflow.assignments.read";
 /// [`ORGANIZATIONS_WRITE_SCOPE`], `POST /v1/service/organizations/founded`
 /// ([`crate::FoundingClient`]).
 pub const ASSIGNMENTS_WRITE_SCOPE: &str = "loginflow.assignments.write";
+
+/// Forward the sign-in of the application's own apps: [`crate::SignInGateway`]. Not a route of
+/// `/v1/service`: LoginFlow reads it from the `LoginFlow-Gateway-Token` of a request to `/oauth2`.
+pub const SIGN_IN_GATEWAY_FORWARD_SCOPE: &str = "loginflow.signInGateway.forward";

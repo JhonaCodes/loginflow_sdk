@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.29.0
+
+Sign-in gateway: a product's API can receive the sign-in of its own apps at its own address and
+forward it to LoginFlow. Shares `major.minor` with `loginflow_api` 0.29 (API 0.29.x ↔ SDK
+0.29.x), the first server that admits a gateway; 0.25 to 0.28 have no SDK release. Everything
+else works against the same servers as 0.24. Guide:
+[docs/15-sign-in-gateway.md](docs/15-sign-in-gateway.md).
+
+### Sign-in gateway
+- `SignInGateway::new(config, client_id, client_secret)`, `forward(GatewayRequest) ->
+  GatewayReply` and `discovery() -> GatewayReply`. It forwards the closed table of
+  `GatewayRoute::all()` (`token`, `authorize-challenge`, `revoke`, `userinfo`, `organizations`,
+  `device-logout`, `logout-everywhere`, `login-options`, `jwks`), always to the configured
+  LoginFlow. `client_credentials`, `introspect`, `authorize` and `end-session` are not forwarded.
+- The client's address is a typed `IpAddr` the product supplies: the SDK never reads it from a
+  header.
+- Only the headers of a closed list travel, in both directions. `LoginFlow-Gateway-*` headers sent
+  by an app are dropped, and `Access-Control-*` is never copied.
+- The gateway authenticates with a machine token of the scope
+  `SIGN_IN_GATEWAY_FORWARD_SCOPE` (`loginflow.signInGateway.forward`), cached. On `401
+  gateway_unauthenticated` it renews the token and sends the request once more; nothing else is
+  retried.
+- LoginFlow's refusals of the gateway become a generic `502` and are logged. Every other answer
+  reaches the app untouched.
+- Limits: `DEFAULT_GATEWAY_DEADLINE` (25 s, `with_deadline`), `GATEWAY_REQUEST_BODY_LIMIT` (16 KiB)
+  and `DEFAULT_GATEWAY_RESPONSE_LIMIT` (1 MiB, `with_response_limit`). Redirects are not followed.
+- `PermissionRouter::sign_in_gateway(gateway, client_ip)` (feature `actix`) declares every route,
+  and `GET /.well-known/openid-configuration` with the forwarded endpoints at the product's
+  address and LoginFlow's `issuer`.
+
+### Migration from 0.24.x
+Nothing to change: this release only adds. To use the gateway, the API's audience must be its
+public `https` address, its machine key needs `loginflow.signInGateway.forward`, and the apps need
+to read the discovery document from the product.
+
 ## 0.24.0
 
 Self-service organizations: a signed-in person who belongs to no organization yet can call a

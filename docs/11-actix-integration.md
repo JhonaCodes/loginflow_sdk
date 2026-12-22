@@ -50,6 +50,9 @@ instances) and refuses new proofs when full. Server-issued DPoP nonces are not c
 ## `SignedIn`
 The caller of a `signed_in` route: a person's token verified exactly as on a permission route (signature, `iss`, `aud`, company, `exp`, DPoP binding and single-use proof), with a session (`sid`) and no access-code subject; no organization and no permission are required. `sub()`, `org_id() -> Option<&str>` (nothing checked against it), `dpop_jkt()`, `claims()`, `access_token()` (`[REDACTED]` in `Debug`). Only the gate builds it.
 
+## `sign_in_gateway`
+`PermissionRouter::sign_in_gateway(gateway, client_ip)` declares, as public routes, the sign-in endpoints a product's apps call at the product's address, and forwards them to LoginFlow. `client_ip` is `Fn(&HttpRequest) -> Option<IpAddr>`: the address the product's trusted edge vouched for, or `None`, which answers `502` and forwards nothing. No `OPTIONS` route is declared: the CORS middleware must run before the gate. See [15-sign-in-gateway.md](15-sign-in-gateway.md).
+
 ## Helpers
 - `extract_authorization(&HttpRequest) -> Result<AuthorizationHeader, LoginFlowError>`: scheme (`AuthScheme::Bearer` / `AuthScheme::Dpop`) and token, header parsing only
 - `extract_token_from_request(&HttpRequest) -> Result<String, LoginFlowError>`: the token only, header parsing; no verification. Behind the gate, forward `Authorized::access_token()` / `SignedIn::access_token()` instead
